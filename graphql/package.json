@@ -1,0 +1,15 @@
+{
+  "name": "@hekta/graphql",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "validate": "node scripts/validate.mjs",
+    "test": "bash tests/test.sh"
+  },
+  "dependencies": {
+    "@hekta/core": "1.0.0",
+    "graphql": "^16.11.0"
+  }
+}

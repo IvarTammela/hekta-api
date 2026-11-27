@@ -1,0 +1,170 @@
+"""
+Hekta API GraphQL-kloon. Sama funktsionaalsus mis REST-is (/api/v1).
+
+REST → GraphQL vastavus:
+  GET    /cards                 → Query.cards
+  GET    /cards/{id}            → Query.card
+  GET    /spreads               → Query.spreads
+  GET    /readings/{id}         → Query.reading
+  GET    /moon                  → Query.moon
+  POST   /readings              → Mutation.createReading
+  POST   /readings/{id}/cut     → Mutation.cutDeck
+  POST   /readings/{id}/picks   → Mutation.pickCard
+  DELETE /readings/{id}         → Mutation.deleteReading
+
+Vead tulevad massiivis `errors`, igaühel `extensions`:
+  code:       ErrorCode väärtus (sama mis REST-i error.code)
+  field:      vigane väli või null
+  httpStatus: staatus, mille REST samal juhul tagastaks (400/404/409)
+
+Sisendväljad (topic, lang, arcana, suit, date) on tüübiga String, mitte enum: neid kontrollib
+äriloogika, nii et vigase väärtuse korral on veateade täpselt sama mis REST-is.
+"""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  "Kaardipakk (78 kaarti). arcana: MAJOR | MINOR; suit: sauad | karikad | moogad | mundid; lang: et | ru | en (vaikimisi et)."
+  cards(arcana: String, suit: String, lang: String): [Card!]
+
+  "Üks kaart ID järgi (nt m00, karikad-03). Puudumisel viga NOT_FOUND."
+  card(id: ID!, lang: String): Card
+
+  "Teemad ja nende laotuste positsioonid."
+  spreads(lang: String): [Spread!]
+
+  "Ennustuse seis. Puudumisel viga NOT_FOUND."
+  reading(id: ID!): Reading
+
+  "Kuu faas ja tähtkuju. date: AAAA-KK-PP (keskpäev UTC) või ISO 8601 aeg ajavööndiga; vaikimisi praegu."
+  moon(date: String, lang: String): Moon
+}
+
+type Mutation {
+  "Alusta ennustust: pakk segatakse (seemne korral deterministlikult)."
+  createReading(input: CreateReadingInput!): Reading
+
+  "Lõika pakk: hunnik 0–2 tõstetakse peale. Pärast kaartide valimist viga CONFLICT."
+  cutDeck(id: ID!, pile: Int!): Reading
+
+  "Vali pakist kaart (index 0–77) järgmisele positsioonile."
+  pickCard(id: ID!, index: Int!): PickResult
+
+  "Kustuta ennustus. Tagastab true; puudumisel viga NOT_FOUND."
+  deleteReading(id: ID!): Boolean
+}
+
+input CreateReadingInput {
+  "Kohustuslik: too | tervis | perekond | armastus-suhtes | armastus-uksi | muu"
+  topic: String
+  "et | ru | en, vaikimisi et"
+  lang: String
+  "Kuni 300 märki; tühja korral teema vaikeküsimus"
+  question: String
+  "Segamise seeme 0–2147483647 (testimiseks). Puudumisel krüptograafiline juhuslikkus."
+  seed: Int
+}
+
+enum Arcana {
+  MAJOR
+  MINOR
+}
+
+enum ReadingStatus {
+  NEW
+  IN_PROGRESS
+  COMPLETE
+}
+
+"Veakoodid, mis tulevad väljal errors[].extensions.code"
+enum ErrorCode {
+  "Vigane sisend (REST 400)"
+  VALIDATION_ERROR
+  "Ei leitud (REST 404)"
+  NOT_FOUND
+  "Tegevus pole praeguses seisus lubatud (REST 409)"
+  CONFLICT
+}
+
+type LocalizedNames {
+  et: String!
+  ru: String!
+  en: String!
+}
+
+type Card {
+  id: ID!
+  name: String!
+  names: LocalizedNames!
+  arcana: Arcana!
+  number: Int!
+  numeral: String!
+  suit: String
+  court: Boolean!
+  element: String!
+  astro: String
+  uprightMeaning: String!
+  reversedMeaning: String!
+}
+
+type Position {
+  index: Int!
+  label: String!
+  meaning: String!
+}
+
+type Spread {
+  topic: String!
+  name: String!
+  defaultQuestion: String!
+  positions: [Position!]!
+}
+
+type Pick {
+  position: Int!
+  label: String!
+  deckIndex: Int!
+  reversed: Boolean!
+  meaning: String!
+  card: Card!
+}
+
+type PickResult {
+  pick: Pick!
+  "Kas kõik laotuse kaardid on valitud"
+  complete: Boolean!
+}
+
+type Reading {
+  id: ID!
+  topic: String!
+  lang: String!
+  question: String!
+  status: ReadingStatus!
+  cut: Boolean!
+  deckSize: Int!
+  remaining: Int!
+  positions: [Position!]!
+  picks: [Pick!]!
+  "ISO 8601 aeg (UTC)"
+  createdAt: String!
+}
+
+type MoonSign {
+  index: Int!
+  id: String!
+  name: String!
+  symbol: String!
+}
+
+type Moon {
+  "ISO 8601 aeg (UTC), mille kohta arvutati"
+  at: String!
+  "0 noorkuu, 180 täiskuu"
+  angle: Float!
+  illumination: Float!
+  phase: String!
+  sign: MoonSign!
+}
