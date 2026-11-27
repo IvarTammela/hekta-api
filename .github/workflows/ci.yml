@@ -1,0 +1,22 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Äriloogika ja REST
+        run: npm test
+      - name: GraphQL (skeem, testid, REST vs GraphQL)
+        run: ./graphql/tests/test.sh
+      - name: gRPC (proto, testid, REST vs gRPC)
+        run: ./grpc/tests/test.sh
+      - name: SOAP (WSDL, testid, REST vs SOAP)
+        run: ./soap/tests/test.sh

@@ -1,0 +1,18 @@
+# Kõik neli teenust korraga: docker compose up --build
+services:
+  rest:
+    build: .
+    command: ["node", "rest/src/server.js"]
+    ports: ["3000:3000"]
+  graphql:
+    build: .
+    command: ["node", "graphql/src/server.js"]
+    ports: ["4000:4000"]
+  grpc:
+    build: .
+    command: ["node", "grpc/src/server.js"]
+    ports: ["50051:50051"]
+  soap:
+    build: .
+    command: ["node", "soap/src/server.js"]
+    ports: ["8000:8000"]
