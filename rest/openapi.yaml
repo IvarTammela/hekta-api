@@ -1,0 +1,277 @@
+openapi: 3.1.0
+info:
+  title: Hekta API
+  version: 1.0.0
+  description: |
+    Hekta (AI-ennustaja) taroennustuse API: kaardipakk, laotused, ennustuse käik
+    (segamine, lõikamine, kaartide valik) ja Kuu faas. AI-tõlgendus ja maksed ei ole selle API osa.
+
+    Kõik vead on kujul `{"error": {"code", "message", "field"}}`:
+    `VALIDATION_ERROR` → 400, `NOT_FOUND` → 404, `CONFLICT` → 409.
+servers:
+  - url: http://localhost:3000/api/v1
+tags:
+  - name: Kaardid
+  - name: Ennustused
+  - name: Kuu
+
+paths:
+  /cards:
+    get:
+      tags: [Kaardid]
+      operationId: listCards
+      summary: Kaardipakk (78 kaarti), soovi korral filtreeritud
+      parameters:
+        - { name: arcana, in: query, schema: { $ref: "#/components/schemas/Arcana" } }
+        - { name: suit, in: query, schema: { type: string, enum: [sauad, karikad, moogad, mundid] } }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200": { description: Kaardid, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Card" } } } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+
+  /cards/{id}:
+    get:
+      tags: [Kaardid]
+      operationId: getCard
+      summary: Üks kaart
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: m00 }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200": { description: Kaart, content: { application/json: { schema: { $ref: "#/components/schemas/Card" } } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /spreads:
+    get:
+      tags: [Kaardid]
+      operationId: listSpreads
+      summary: Teemad ja nende laotuste positsioonid
+      parameters:
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200": { description: Laotused, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Spread" } } } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+
+  /readings:
+    post:
+      tags: [Ennustused]
+      operationId: createReading
+      summary: Alusta ennustust (pakk segatakse)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateReadingInput" }
+            example: { topic: too, lang: et, question: "Kas vahetada töökohta?", seed: 42 }
+      responses:
+        "201":
+          description: Ennustus loodud
+          headers: { Location: { schema: { type: string } } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Reading" } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+
+  /readings/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ReadingId"
+    get:
+      tags: [Ennustused]
+      operationId: getReading
+      summary: Ennustuse seis
+      responses:
+        "200": { description: Ennustus, content: { application/json: { schema: { $ref: "#/components/schemas/Reading" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Ennustused]
+      operationId: deleteReading
+      summary: Kustuta ennustus
+      responses:
+        "204": { description: Kustutatud }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /readings/{id}/cut:
+    parameters:
+      - $ref: "#/components/parameters/ReadingId"
+    post:
+      tags: [Ennustused]
+      operationId: cutDeck
+      summary: Lõika pakk (valitud hunnik tõstetakse peale). Lubatud ainult enne kaartide valimist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pile]
+              properties: { pile: { type: integer, minimum: 0, maximum: 2 } }
+      responses:
+        "200": { description: Ennustus pärast lõikamist, content: { application/json: { schema: { $ref: "#/components/schemas/Reading" } } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /readings/{id}/picks:
+    parameters:
+      - $ref: "#/components/parameters/ReadingId"
+    post:
+      tags: [Ennustused]
+      operationId: pickCard
+      summary: Vali pakist kaart järgmisele positsioonile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [index]
+              properties: { index: { type: integer, minimum: 0, maximum: 77, description: Kaardi koht segatud pakis } }
+      responses:
+        "201": { description: Valitud kaart, content: { application/json: { schema: { $ref: "#/components/schemas/PickResult" } } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /moon:
+    get:
+      tags: [Kuu]
+      operationId: getMoon
+      summary: Kuu faas ja tähtkuju antud ajal (vaikimisi praegu)
+      parameters:
+        - { name: date, in: query, schema: { type: string }, description: "AAAA-KK-PP (keskpäev UTC) või ISO 8601 aeg ajavööndiga", example: "2026-12-24" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200": { description: Kuu, content: { application/json: { schema: { $ref: "#/components/schemas/Moon" } } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+
+components:
+  parameters:
+    Lang:
+      name: lang
+      in: query
+      schema: { type: string, enum: [et, ru, en], default: et }
+    ReadingId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    ValidationError:
+      description: Vigane sisend
+      content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+    NotFound:
+      description: Ei leitud
+      content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+    Conflict:
+      description: Tegevus pole ennustuse praeguses seisus lubatud
+      content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+
+  schemas:
+    Arcana: { type: string, enum: [MAJOR, MINOR] }
+    ReadingStatus: { type: string, enum: [NEW, IN_PROGRESS, COMPLETE] }
+
+    LocalizedNames:
+      type: object
+      required: [et, ru, en]
+      properties: { et: { type: string }, ru: { type: string }, en: { type: string } }
+
+    Card:
+      type: object
+      required: [id, name, names, arcana, number, numeral, suit, court, element, astro, uprightMeaning, reversedMeaning]
+      properties:
+        id: { type: string, example: m00 }
+        name: { type: string, example: Narr }
+        names: { $ref: "#/components/schemas/LocalizedNames" }
+        arcana: { $ref: "#/components/schemas/Arcana" }
+        number: { type: integer }
+        numeral: { type: string }
+        suit: { type: [string, "null"] }
+        court: { type: boolean }
+        element: { type: string }
+        astro: { type: [string, "null"] }
+        uprightMeaning: { type: string }
+        reversedMeaning: { type: string }
+
+    Position:
+      type: object
+      required: [index, label, meaning]
+      properties: { index: { type: integer }, label: { type: string }, meaning: { type: string } }
+
+    Spread:
+      type: object
+      required: [topic, name, defaultQuestion, positions]
+      properties:
+        topic: { type: string }
+        name: { type: string }
+        defaultQuestion: { type: string }
+        positions: { type: array, items: { $ref: "#/components/schemas/Position" } }
+
+    CreateReadingInput:
+      type: object
+      required: [topic]
+      properties:
+        topic: { type: string, enum: [too, tervis, perekond, armastus-suhtes, armastus-uksi, muu] }
+        lang: { type: string, enum: [et, ru, en], default: et }
+        question: { type: string, maxLength: 300, description: Tühja korral kasutatakse teema vaikeküsimust }
+        seed: { type: integer, minimum: 0, maximum: 2147483647, description: Segamise seeme (testimiseks). Puudumisel krüptograafiline juhuslikkus. }
+
+    Pick:
+      type: object
+      required: [position, label, deckIndex, reversed, meaning, card]
+      properties:
+        position: { type: integer }
+        label: { type: string }
+        deckIndex: { type: integer }
+        reversed: { type: boolean }
+        meaning: { type: string }
+        card: { $ref: "#/components/schemas/Card" }
+
+    PickResult:
+      type: object
+      required: [pick, complete]
+      properties:
+        pick: { $ref: "#/components/schemas/Pick" }
+        complete: { type: boolean, description: Kas kõik laotuse kaardid on valitud }
+
+    Reading:
+      type: object
+      required: [id, topic, lang, question, status, cut, deckSize, remaining, positions, picks, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        topic: { type: string }
+        lang: { type: string }
+        question: { type: string }
+        status: { $ref: "#/components/schemas/ReadingStatus" }
+        cut: { type: boolean }
+        deckSize: { type: integer }
+        remaining: { type: integer }
+        positions: { type: array, items: { $ref: "#/components/schemas/Position" } }
+        picks: { type: array, items: { $ref: "#/components/schemas/Pick" } }
+        createdAt: { type: string, format: date-time }
+
+    MoonSign:
+      type: object
+      required: [index, id, name, symbol]
+      properties: { index: { type: integer }, id: { type: string }, name: { type: string }, symbol: { type: string } }
+
+    Moon:
+      type: object
+      required: [at, angle, illumination, phase, sign]
+      properties:
+        at: { type: string, format: date-time }
+        angle: { type: number, description: "0 noorkuu, 180 täiskuu" }
+        illumination: { type: number, minimum: 0, maximum: 1 }
+        phase: { type: string, enum: [noorkuu, kasvav_sirp, esimene_veerand, kasvav_kuu, taiskuu, kahanev_kuu, viimane_veerand, kahanev_sirp] }
+        sign: { $ref: "#/components/schemas/MoonSign" }
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, field]
+          properties:
+            code: { type: string, enum: [VALIDATION_ERROR, NOT_FOUND, CONFLICT] }
+            message: { type: string }
+            field: { type: [string, "null"] }

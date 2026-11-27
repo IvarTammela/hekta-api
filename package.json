@@ -1,0 +1,12 @@
+{
+  "name": "hekta-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hekta (AI-ennustaja) REST API ning selle GraphQL-, gRPC- ja SOAP-kloonid",
+  "type": "module",
+  "workspaces": ["core", "rest", "graphql", "grpc", "soap"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test \"core/test/*.test.js\" \"rest/test/*.test.js\""
+  }
+}
