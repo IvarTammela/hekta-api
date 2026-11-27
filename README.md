@@ -49,6 +49,9 @@ Kõik neli korraga Dockeriga:
 docker compose up --build
 ```
 
+Kui Windowsis ei vasta Dockeri konteiner aadressil `localhost`, kasuta `127.0.0.1`. Näiteks:
+`./client/example.sh http://127.0.0.1:4000/graphql`.
+
 ## Testid
 
 ```
