@@ -31,6 +31,10 @@ dünaamiliselt.
 ./run.sh                 # localhost:50051  (muu port: PORT=50052 ./run.sh)
 ```
 
+Kui Windowsis tuleb viga `listen EACCES: permission denied 0.0.0.0:<port>`, on port Hyper-V/WSL-i
+reserveeritud vahemikus. Vali teine port (`PORT=50080 ./run.sh`). Reserveeritud vahemikud näitab käsk
+`netsh int ipv4 show excludedportrange protocol=tcp`. `tests/test.sh` valib pordi ise, seega teda see ei mõjuta.
+
 ## Kliendi näide
 
 ```

@@ -27,6 +27,10 @@ await rpc("ListSpreads", { lang: "et" });
 await rpc("GetMoon", { date: "2026-12-24" });
 
 const reading = await rpc("CreateReading", { topic: "too", question: "Kas vahetada töökohta?", seed: 42 });
+if (!reading) {
+  console.error(`Serveriga ${address} ei saanud ühendust. Kas ./run.sh töötab?`);
+  process.exit(1);
+}
 await rpc("CutDeck", { id: reading.id, pile: 1 });
 for (const index of [10, 0, 77]) await rpc("PickCard", { id: reading.id, index });
 await rpc("GetReading", { id: reading.id });
