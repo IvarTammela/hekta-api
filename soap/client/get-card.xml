@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Toores SOAP 1.1 päring curl'iga:
+     curl -X POST http://localhost:8000/soap -H 'Content-Type: text/xml; charset=utf-8' -H 'SOAPAction: "urn:hekta:api:v1#GetCard"' -d @client/get-card.xml -->
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:h="urn:hekta:api:v1">
+  <soap:Body>
+    <h:GetCardRequest>
+      <h:id>m00</h:id>
+      <h:lang>en</h:lang>
+    </h:GetCardRequest>
+  </soap:Body>
+</soap:Envelope>

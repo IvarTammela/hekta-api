@@ -1,0 +1,369 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Hekta API SOAP-kloon (SOAP 1.1, document/literal wrapped). Sama funktsionaalsus mis REST-is (/api/v1).
+
+  REST → SOAP operatsioon:
+    GET    /cards                 → ListCards
+    GET    /cards/{id}            → GetCard
+    GET    /spreads               → ListSpreads
+    POST   /readings              → CreateReading
+    GET    /readings/{id}         → GetReading
+    POST   /readings/{id}/cut     → CutDeck
+    POST   /readings/{id}/picks   → PickCard
+    DELETE /readings/{id}         → DeleteReading
+    GET    /moon                  → GetMoon
+
+  Vead: soap:Fault, faultcode soap:Client, faultstring = REST-i error.message,
+  detail/HektaFault: code (VALIDATION_ERROR | NOT_FOUND | CONFLICT), field, httpStatus (REST-i staatus 400/404/409).
+-->
+<definitions name="HektaService"
+    targetNamespace="urn:hekta:api:v1"
+    xmlns="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:tns="urn:hekta:api:v1"
+    xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <types>
+    <xs:schema targetNamespace="urn:hekta:api:v1" elementFormDefault="qualified">
+
+      <!-- ===== Andmetüübid ===== -->
+
+      <xs:simpleType name="Arcana">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="MAJOR"/>
+          <xs:enumeration value="MINOR"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="ReadingStatus">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="NEW"/>
+          <xs:enumeration value="IN_PROGRESS"/>
+          <xs:enumeration value="COMPLETE"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="ErrorCode">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="VALIDATION_ERROR"/>
+          <xs:enumeration value="NOT_FOUND"/>
+          <xs:enumeration value="CONFLICT"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:complexType name="LocalizedNames">
+        <xs:sequence>
+          <xs:element name="et" type="xs:string"/>
+          <xs:element name="ru" type="xs:string"/>
+          <xs:element name="en" type="xs:string"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="Card">
+        <xs:sequence>
+          <xs:element name="id" type="xs:string"/>
+          <xs:element name="name" type="xs:string"/>
+          <xs:element name="names" type="tns:LocalizedNames"/>
+          <xs:element name="arcana" type="tns:Arcana"/>
+          <xs:element name="number" type="xs:int"/>
+          <xs:element name="numeral" type="xs:string"/>
+          <xs:element name="suit" type="xs:string" minOccurs="0"/>
+          <xs:element name="court" type="xs:boolean"/>
+          <xs:element name="element" type="xs:string"/>
+          <xs:element name="astro" type="xs:string" minOccurs="0"/>
+          <xs:element name="uprightMeaning" type="xs:string"/>
+          <xs:element name="reversedMeaning" type="xs:string"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="Position">
+        <xs:sequence>
+          <xs:element name="index" type="xs:int"/>
+          <xs:element name="label" type="xs:string"/>
+          <xs:element name="meaning" type="xs:string"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="PositionList">
+        <xs:sequence>
+          <xs:element name="position" type="tns:Position" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="Spread">
+        <xs:sequence>
+          <xs:element name="topic" type="xs:string"/>
+          <xs:element name="name" type="xs:string"/>
+          <xs:element name="defaultQuestion" type="xs:string"/>
+          <xs:element name="positions" type="tns:PositionList"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="Pick">
+        <xs:sequence>
+          <xs:element name="position" type="xs:int"/>
+          <xs:element name="label" type="xs:string"/>
+          <xs:element name="deckIndex" type="xs:int"/>
+          <xs:element name="reversed" type="xs:boolean"/>
+          <xs:element name="meaning" type="xs:string"/>
+          <xs:element name="card" type="tns:Card"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="PickList">
+        <xs:sequence>
+          <xs:element name="pick" type="tns:Pick" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="Reading">
+        <xs:sequence>
+          <xs:element name="id" type="xs:string"/>
+          <xs:element name="topic" type="xs:string"/>
+          <xs:element name="lang" type="xs:string"/>
+          <xs:element name="question" type="xs:string"/>
+          <xs:element name="status" type="tns:ReadingStatus"/>
+          <xs:element name="cut" type="xs:boolean"/>
+          <xs:element name="deckSize" type="xs:int"/>
+          <xs:element name="remaining" type="xs:int"/>
+          <xs:element name="positions" type="tns:PositionList"/>
+          <xs:element name="picks" type="tns:PickList"/>
+          <!-- ISO 8601 (UTC), sama kuju mis REST-is -->
+          <xs:element name="createdAt" type="xs:string"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="MoonSign">
+        <xs:sequence>
+          <xs:element name="index" type="xs:int"/>
+          <xs:element name="id" type="xs:string"/>
+          <xs:element name="name" type="xs:string"/>
+          <xs:element name="symbol" type="xs:string"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="Moon">
+        <xs:sequence>
+          <xs:element name="at" type="xs:string"/>
+          <xs:element name="angle" type="xs:double"/>
+          <xs:element name="illumination" type="xs:double"/>
+          <xs:element name="phase" type="xs:string"/>
+          <xs:element name="sign" type="tns:MoonSign"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <!-- ===== Päringud ja vastused (wrapper-elemendid) =====
+           Sisendväljad on minOccurs="0" ja string-tüüpi: kohustuslikkust ja lubatud väärtusi kontrollib
+           äriloogika, nii et veateade on täpselt sama mis REST-is. -->
+
+      <xs:element name="ListCardsRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="arcana" type="xs:string" minOccurs="0"/>
+            <xs:element name="suit" type="xs:string" minOccurs="0"/>
+            <xs:element name="lang" type="xs:string" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="ListCardsResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="card" type="tns:Card" minOccurs="0" maxOccurs="unbounded"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="GetCardRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="id" type="xs:string"/>
+            <xs:element name="lang" type="xs:string" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="GetCardResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="card" type="tns:Card"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="ListSpreadsRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="lang" type="xs:string" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="ListSpreadsResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="spread" type="tns:Spread" minOccurs="0" maxOccurs="unbounded"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="CreateReadingRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="topic" type="xs:string" minOccurs="0"/>
+            <xs:element name="lang" type="xs:string" minOccurs="0"/>
+            <xs:element name="question" type="xs:string" minOccurs="0"/>
+            <xs:element name="seed" type="xs:int" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="CreateReadingResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="reading" type="tns:Reading"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="GetReadingRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="id" type="xs:string"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="GetReadingResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="reading" type="tns:Reading"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="CutDeckRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="id" type="xs:string"/>
+            <xs:element name="pile" type="xs:int" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="CutDeckResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="reading" type="tns:Reading"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="PickCardRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="id" type="xs:string"/>
+            <xs:element name="index" type="xs:int" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="PickCardResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="pick" type="tns:Pick"/>
+            <xs:element name="complete" type="xs:boolean"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="DeleteReadingRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="id" type="xs:string"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="DeleteReadingResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="deleted" type="xs:boolean"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="GetMoonRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="date" type="xs:string" minOccurs="0"/>
+            <xs:element name="lang" type="xs:string" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="GetMoonResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="moon" type="tns:Moon"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <!-- soap:Fault detail -->
+      <xs:element name="HektaFault">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="code" type="tns:ErrorCode"/>
+            <xs:element name="message" type="xs:string"/>
+            <xs:element name="field" type="xs:string" minOccurs="0"/>
+            <xs:element name="httpStatus" type="xs:int"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:schema>
+  </types>
+
+  <message name="ListCardsRequest"><part name="parameters" element="tns:ListCardsRequest"/></message>
+  <message name="ListCardsResponse"><part name="parameters" element="tns:ListCardsResponse"/></message>
+  <message name="GetCardRequest"><part name="parameters" element="tns:GetCardRequest"/></message>
+  <message name="GetCardResponse"><part name="parameters" element="tns:GetCardResponse"/></message>
+  <message name="ListSpreadsRequest"><part name="parameters" element="tns:ListSpreadsRequest"/></message>
+  <message name="ListSpreadsResponse"><part name="parameters" element="tns:ListSpreadsResponse"/></message>
+  <message name="CreateReadingRequest"><part name="parameters" element="tns:CreateReadingRequest"/></message>
+  <message name="CreateReadingResponse"><part name="parameters" element="tns:CreateReadingResponse"/></message>
+  <message name="GetReadingRequest"><part name="parameters" element="tns:GetReadingRequest"/></message>
+  <message name="GetReadingResponse"><part name="parameters" element="tns:GetReadingResponse"/></message>
+  <message name="CutDeckRequest"><part name="parameters" element="tns:CutDeckRequest"/></message>
+  <message name="CutDeckResponse"><part name="parameters" element="tns:CutDeckResponse"/></message>
+  <message name="PickCardRequest"><part name="parameters" element="tns:PickCardRequest"/></message>
+  <message name="PickCardResponse"><part name="parameters" element="tns:PickCardResponse"/></message>
+  <message name="DeleteReadingRequest"><part name="parameters" element="tns:DeleteReadingRequest"/></message>
+  <message name="DeleteReadingResponse"><part name="parameters" element="tns:DeleteReadingResponse"/></message>
+  <message name="GetMoonRequest"><part name="parameters" element="tns:GetMoonRequest"/></message>
+  <message name="GetMoonResponse"><part name="parameters" element="tns:GetMoonResponse"/></message>
+  <message name="HektaFault"><part name="fault" element="tns:HektaFault"/></message>
+
+  <portType name="HektaPortType">
+    <operation name="ListCards"><input message="tns:ListCardsRequest"/><output message="tns:ListCardsResponse"/><fault name="HektaFault" message="tns:HektaFault"/></operation>
+    <operation name="GetCard"><input message="tns:GetCardRequest"/><output message="tns:GetCardResponse"/><fault name="HektaFault" message="tns:HektaFault"/></operation>
+    <operation name="ListSpreads"><input message="tns:ListSpreadsRequest"/><output message="tns:ListSpreadsResponse"/><fault name="HektaFault" message="tns:HektaFault"/></operation>
+    <operation name="CreateReading"><input message="tns:CreateReadingRequest"/><output message="tns:CreateReadingResponse"/><fault name="HektaFault" message="tns:HektaFault"/></operation>
+    <operation name="GetReading"><input message="tns:GetReadingRequest"/><output message="tns:GetReadingResponse"/><fault name="HektaFault" message="tns:HektaFault"/></operation>
+    <operation name="CutDeck"><input message="tns:CutDeckRequest"/><output message="tns:CutDeckResponse"/><fault name="HektaFault" message="tns:HektaFault"/></operation>
+    <operation name="PickCard"><input message="tns:PickCardRequest"/><output message="tns:PickCardResponse"/><fault name="HektaFault" message="tns:HektaFault"/></operation>
+    <operation name="DeleteReading"><input message="tns:DeleteReadingRequest"/><output message="tns:DeleteReadingResponse"/><fault name="HektaFault" message="tns:HektaFault"/></operation>
+    <operation name="GetMoon"><input message="tns:GetMoonRequest"/><output message="tns:GetMoonResponse"/><fault name="HektaFault" message="tns:HektaFault"/></operation>
+  </portType>
+
+  <binding name="HektaBinding" type="tns:HektaPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="ListCards"><soap:operation soapAction="urn:hekta:api:v1#ListCards"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output><fault name="HektaFault"><soap:fault name="HektaFault" use="literal"/></fault></operation>
+    <operation name="GetCard"><soap:operation soapAction="urn:hekta:api:v1#GetCard"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output><fault name="HektaFault"><soap:fault name="HektaFault" use="literal"/></fault></operation>
+    <operation name="ListSpreads"><soap:operation soapAction="urn:hekta:api:v1#ListSpreads"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output><fault name="HektaFault"><soap:fault name="HektaFault" use="literal"/></fault></operation>
+    <operation name="CreateReading"><soap:operation soapAction="urn:hekta:api:v1#CreateReading"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output><fault name="HektaFault"><soap:fault name="HektaFault" use="literal"/></fault></operation>
+    <operation name="GetReading"><soap:operation soapAction="urn:hekta:api:v1#GetReading"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output><fault name="HektaFault"><soap:fault name="HektaFault" use="literal"/></fault></operation>
+    <operation name="CutDeck"><soap:operation soapAction="urn:hekta:api:v1#CutDeck"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output><fault name="HektaFault"><soap:fault name="HektaFault" use="literal"/></fault></operation>
+    <operation name="PickCard"><soap:operation soapAction="urn:hekta:api:v1#PickCard"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output><fault name="HektaFault"><soap:fault name="HektaFault" use="literal"/></fault></operation>
+    <operation name="DeleteReading"><soap:operation soapAction="urn:hekta:api:v1#DeleteReading"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output><fault name="HektaFault"><soap:fault name="HektaFault" use="literal"/></fault></operation>
+    <operation name="GetMoon"><soap:operation soapAction="urn:hekta:api:v1#GetMoon"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output><fault name="HektaFault"><soap:fault name="HektaFault" use="literal"/></fault></operation>
+  </binding>
+
+  <service name="HektaService">
+    <documentation>Hekta taroennustuse API (SOAP-kloon)</documentation>
+    <port name="HektaPort" binding="tns:HektaBinding">
+      <soap:address location="http://localhost:8000/soap"/>
+    </port>
+  </service>
+</definitions>
